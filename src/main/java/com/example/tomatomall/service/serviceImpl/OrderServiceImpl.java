@@ -296,6 +296,14 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public Order findOrderByOrderNo(String orderNo) {
+        if (orderNo == null || orderNo.trim().isEmpty()) {
+            return null;
+        }
+        return orderRepository.findByOrderNo(orderNo);
+    }
+
+    @Override
     public PaymentResponseVO initiatePayment(Integer orderId) {
         Optional<Order> orderOpt = orderRepository.findById(orderId);
         if (!orderOpt.isPresent()) {
@@ -304,17 +312,18 @@ public class OrderServiceImpl implements OrderService {
 
         Order order = orderOpt.get();
         try {
-            // 调用AlipayUtil生成支付表单
+            // 调用AlipayUtil生成支付表单，使用订单号作为outTradeNo
             String paymentForm = alipayUtil.generatePayForm(
-                    String.valueOf(orderId),
+                    order.getOrderNo(),
                     order.getTotalAmount().toString(),
                     "TomatoMall订单支付");
 
             PaymentResponseVO response = new PaymentResponseVO();
             response.setOrderId(String.valueOf(orderId));
+            response.setOrderNo(order.getOrderNo());
             response.setPaymentMethod(order.getPaymentMethod());
             response.setTotalAmount(order.getTotalAmount());
-            response.setPaymentForm(paymentForm); // 替换硬编码
+            response.setPaymentForm(paymentForm);
             return response;
         } catch (AlipayApiException e) {
             throw new TomatoMallException("支付宝支付表单生成失败");
@@ -334,7 +343,7 @@ public class OrderServiceImpl implements OrderService {
 
             // 2. 处理支付成功逻辑
             if ("TRADE_SUCCESS".equals(params.get("trade_status"))) {
-                String orderIdStr = params.get("out_trade_no");
+                String orderNo = params.get("out_trade_no");
                 String alipayTradeNo = params.get("trade_no");
                 String amount = params.get("total_amount");
 
@@ -344,27 +353,26 @@ public class OrderServiceImpl implements OrderService {
                     return;
                 }
 
+                // 根据订单号查找订单
+                Order order = orderRepository.findByOrderNo(orderNo);
+                if (order == null) {
+                    throw TomatoMallException.orderNotFound();
+                }
+
                 // 保存 payment record
                 try {
                     PaymentRecord pr = new PaymentRecord();
                     pr.setTradeNo(alipayTradeNo);
-                    pr.setOrderId(Integer.valueOf(orderIdStr));
+                    pr.setOrderId(order.getOrderId());
                     pr.setAmount(new BigDecimal(amount));
                     pr.setRawNotify(params.toString());
                     pr.setStatus("SUCCESS");
                     paymentRecordRepository.save(pr);
-                    System.out.println("[DEBUG] paymentRecord saved: tradeNo=" + alipayTradeNo + " orderId=" + orderIdStr + " amount=" + amount);
+                    System.out.println("[DEBUG] paymentRecord saved: tradeNo=" + alipayTradeNo + " orderId=" + order.getOrderId() + " orderNo=" + orderNo + " amount=" + amount);
                 } catch (Exception ex) {
                     // 若写入 payment record 失败则记录并继续（不要阻塞回调）
                     System.out.println("payment record save failed: " + ex.getMessage());
                 }
-
-                // 幂等性检查：读取订单并判断状态
-                Optional<Order> orderOpt = orderRepository.findById(Integer.valueOf(orderIdStr));
-                if (!orderOpt.isPresent()) {
-                    throw TomatoMallException.orderNotFound();
-                }
-                Order order = orderOpt.get();
                 if (OrderStatus.SUCCESS.getCode().equals(order.getStatus())) {
                     return;
                 }

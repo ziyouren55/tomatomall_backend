@@ -12,4 +12,11 @@ public interface OrderRepository extends JpaRepository<Order,Integer> {
      * @return 订单列表
      */
     List<Order> findByUserId(Integer userId);
+
+    /**
+     * 根据订单号查询订单
+     * @param orderNo 订单号
+     * @return 订单对象
+     */
+    Order findByOrderNo(String orderNo);
 }

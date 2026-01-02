@@ -13,6 +13,7 @@ public class PaymentResponseVO
 {
     String paymentForm;
     String orderId;
+    String orderNo; // 订单号，用于支付宝支付
     BigDecimal totalAmount;
     String paymentMethod;
     String tradeNO;

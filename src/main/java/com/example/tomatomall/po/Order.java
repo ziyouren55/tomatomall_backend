@@ -22,6 +22,9 @@ public class Order
     @Column(name = "orderId", columnDefinition = "INT COMMENT '订单ID'")
     private Integer orderId;
 
+    @Column(name = "order_no", unique = true, columnDefinition = "VARCHAR(64) COMMENT '订单号（唯一）'")
+    private String orderNo;
+
     @Column(name = "userId", nullable = false, columnDefinition = "INT COMMENT '用户ID'")
     private Integer userId;
 
@@ -42,6 +45,7 @@ public class Order
     {
         OrderVO orderVO = new OrderVO();
         orderVO.setOrderId(orderId);
+        orderVO.setOrderNo(orderNo);
         orderVO.setStatus(status);
         orderVO.setCreateTime(createTime);
         orderVO.setPaymentMethod(paymentMethod);

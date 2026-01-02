@@ -13,6 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 public class OrderVO {
     private Integer orderId;
+    private String orderNo;
     private Integer userId;
     private BigDecimal totalAmount;
     private String paymentMethod;

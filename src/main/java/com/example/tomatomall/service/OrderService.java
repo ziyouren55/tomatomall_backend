@@ -1,5 +1,6 @@
 package com.example.tomatomall.service;
 
+import com.example.tomatomall.po.Order;
 import com.example.tomatomall.po.Shipment;
 import com.example.tomatomall.vo.shopping.OrderVO;
 import com.example.tomatomall.vo.shopping.PaymentResponseVO;
@@ -29,6 +30,13 @@ public interface OrderService {
     PaymentResponseVO initiatePayment(Integer orderId);
 
     void handleAlipayNotify(HttpServletRequest request);
+
+    /**
+     * 根据订单号查找订单
+     * @param orderNo 订单号
+     * @return 订单对象
+     */
+    Order findOrderByOrderNo(String orderNo);
 
     void reduceStockpile(Integer orderId);
 

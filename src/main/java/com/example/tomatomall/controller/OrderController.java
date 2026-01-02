@@ -1,6 +1,7 @@
 package com.example.tomatomall.controller;
 
 import com.alipay.api.AlipayApiException;
+import com.example.tomatomall.po.Order;
 import com.example.tomatomall.po.Shipment;
 import com.example.tomatomall.service.OrderService;
 import com.example.tomatomall.vo.shopping.OrderVO;
@@ -134,11 +135,25 @@ public class OrderController {
         String totalAmount = request.getParameter("total_amount");
         String status = request.getParameter("trade_status");
 
+        // 根据订单号查找订单，获取数据库ID
+        String orderId = outTradeNo; // 默认使用订单号
+        if (outTradeNo != null) {
+            try {
+                Order order = orderService.findOrderByOrderNo(outTradeNo);
+                if (order != null) {
+                    orderId = String.valueOf(order.getOrderId());
+                }
+            } catch (Exception e) {
+                System.out.println("根据订单号查找订单失败: " + e.getMessage());
+                // 如果查找失败，使用订单号作为fallback
+            }
+        }
+
         // 构造前端支付结果页路由，前端基地址从配置中读取
         String base = frontendBaseUrl.endsWith("/") ? frontendBaseUrl.substring(0, frontendBaseUrl.length() - 1) : frontendBaseUrl;
         StringBuilder redirectUrl = new StringBuilder(base + "/pay/result?pay=success");
         if (status != null) redirectUrl.append("&status=").append(status);
-        if (outTradeNo != null) redirectUrl.append("&orderId=").append(outTradeNo);
+        if (orderId != null) redirectUrl.append("&orderId=").append(orderId);
         if (tradeNo != null) redirectUrl.append("&tradeNo=").append(tradeNo);
         if (totalAmount != null) redirectUrl.append("&amount=").append(totalAmount);
 

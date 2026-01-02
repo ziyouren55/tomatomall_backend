@@ -6,6 +6,7 @@ import com.example.tomatomall.po.*;
 import com.example.tomatomall.repository.*;
 import com.example.tomatomall.service.AccountService;
 import com.example.tomatomall.service.CartService;
+import com.example.tomatomall.util.OrderNoGenerator;
 import com.example.tomatomall.vo.shopping.*;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,9 @@ public class CartServiceImpl implements CartService {
 
     @Autowired
     private StoreRepository storeRepository;
+
+    @Autowired
+    private OrderNoGenerator orderNoGenerator;
 
     @Override
     @Transactional
@@ -221,6 +225,7 @@ public class CartServiceImpl implements CartService {
         // 创建订单
         Order order = new Order();
         order.setUserId(userId);
+        order.setOrderNo(orderNoGenerator.generateOrderNo(userId));
         order.setStatus(OrderStatus.PENDING.getCode());
         order.setPaymentMethod(payment_method);
         order.setCreateTime(Timestamp.valueOf(LocalDateTime.now()));
