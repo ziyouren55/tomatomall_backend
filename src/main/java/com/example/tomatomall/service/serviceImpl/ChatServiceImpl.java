@@ -111,6 +111,52 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
+    @Transactional
+    public ChatSession createOrGetSessionWithUser(Integer userId1, Integer userId2) {
+        // 验证不能和自己聊天
+        if (userId1.equals(userId2)) {
+            throw new TomatoMallException("不能和自己聊天");
+        }
+
+        // 验证两个用户都存在
+        Optional<Account> user1Opt = accountRepository.findById(userId1);
+        Optional<Account> user2Opt = accountRepository.findById(userId2);
+        
+        if (user1Opt.isEmpty() || user2Opt.isEmpty()) {
+            throw new TomatoMallException("用户不存在");
+        }
+
+        // 为了保证会话唯一性，我们需要一个虚拟的storeId
+        // 使用一个特殊的规则：将两个用户ID排序后组合成一个唯一标识
+        // 这样无论谁发起聊天，都能找到同一个会话
+        Integer smallerId = Math.min(userId1, userId2);
+        Integer largerId = Math.max(userId1, userId2);
+        
+        // 使用负数作为虚拟storeId，避免与真实店铺ID冲突
+        // 格式：-1000000 - (smallerId * 100000 + largerId)
+        Integer virtualStoreId = -1000000 - (smallerId * 100000 + largerId);
+
+        // 检查是否已存在会话（使用customerId=smallerId, merchantId=largerId, storeId=virtualStoreId）
+        Optional<ChatSession> existingSession = chatSessionRepository.findByCustomerIdAndStoreId(smallerId, virtualStoreId);
+        if (existingSession.isPresent()) {
+            return existingSession.get();
+        }
+
+        // 创建新会话
+        ChatSession session = new ChatSession();
+        session.setCustomerId(smallerId);
+        session.setMerchantId(largerId);
+        session.setStoreId(virtualStoreId);
+        
+        // 显式设置默认值
+        session.setStatus("ACTIVE");
+        session.setUnreadCountCustomer(0);
+        session.setUnreadCountMerchant(0);
+
+        return chatSessionRepository.save(session);
+    }
+
+    @Override
     public PageResultVO<ChatMessageVO> getSessionMessages(Integer sessionId, Integer userId, Integer page, Integer pageSize) {
         // 验证用户权限
         Optional<ChatSession> sessionOpt = chatSessionRepository.findById(sessionId);
