@@ -42,7 +42,7 @@ public class CartServiceImpl implements CartService {
 
     @Autowired
     OrderItemRepository orderItemRepository;
-    
+
     @Autowired
     private StoreRepository storeRepository;
 
@@ -139,7 +139,7 @@ public class CartServiceImpl implements CartService {
         }
 
         Stockpile stockpile = stockpileOpt.get();
-        2025-12-29 00:56:49.187  WARN 18900 --- [nio-8080-exec-5] o.s.w.s.s.t.h.DefaultSockJsService       : Origin header value 'http://localhost:5175' not allowed.        int available = stockpile.getAmount() - stockpile.getFrozen();
+        int available = stockpile.getAmount() - stockpile.getFrozen();
         if (available < updateQuantityVO.getQuantity()) {
             throw TomatoMallException.cartItemQuantityOutOfStock();
         }
