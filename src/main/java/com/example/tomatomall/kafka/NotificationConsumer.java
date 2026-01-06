@@ -2,10 +2,12 @@ package com.example.tomatomall.kafka;
 
 import com.example.tomatomall.service.NotificationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
 @Service
+@ConditionalOnProperty(name = "spring.kafka.enabled", havingValue = "true", matchIfMissing = false)
 public class NotificationConsumer {
 
     private final NotificationService notificationService;

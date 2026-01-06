@@ -94,7 +94,7 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     PaymentRecordRepository paymentRecordRepository;
 
-    @Autowired
+    @Autowired(required = false)
     KafkaProducerService kafkaProducerService;
 
     @Autowired
@@ -420,7 +420,9 @@ public class OrderServiceImpl implements OrderService {
                         nm.setTargetUserId(merchantId);
                         nm.setPayload(payload);
                         System.out.println("[DEBUG] about to send ORDER_PAID kafka event for orderId=" + order.getOrderId() + " merchant=" + merchantId);
-                        kafkaProducerService.sendOrderEvent(nm);
+                        if (kafkaProducerService != null) {
+                            kafkaProducerService.sendOrderEvent(nm);
+                        }
                     }
                     System.out.println("[DEBUG] kafka send invoked for orderId=" + order.getOrderId());
                 } catch (Exception ex) {
@@ -653,7 +655,9 @@ public class OrderServiceImpl implements OrderService {
             payload.put("carrier", dto.getCarrier());
             payload.put("trackingNo", dto.getTrackingNo());
             nm.setPayload(payload);
-            kafkaProducerService.sendOrderEvent(nm);
+            if (kafkaProducerService != null) {
+                kafkaProducerService.sendOrderEvent(nm);
+            }
         } catch (Exception ex) {
             System.out.println("kafka send ORDER_SHIPPED failed: " + ex.getMessage());
         }
@@ -718,7 +722,9 @@ public class OrderServiceImpl implements OrderService {
                 nm.setTargetRole("MERCHANT");
                 nm.setTargetUserId(merchantId);
                 nm.setPayload(payload);
-                kafkaProducerService.sendOrderEvent(nm);
+                if (kafkaProducerService != null) {
+                    kafkaProducerService.sendOrderEvent(nm);
+                }
             }
         } catch (Exception ex) {
             System.out.println("kafka send ORDER_COMPLETED failed: " + ex.getMessage());

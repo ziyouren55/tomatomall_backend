@@ -19,11 +19,14 @@ public class Order
 {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "orderId", columnDefinition = "INT COMMENT '订单ID'")
+    @Column(name = "id", columnDefinition = "INT COMMENT '订单ID'")
     private Integer orderId;
 
-    @Column(name = "userId", nullable = false, columnDefinition = "INT COMMENT '用户ID'")
+    @Column(name = "user_id", nullable = false, columnDefinition = "INT COMMENT '用户ID'")
     private Integer userId;
+
+    @Column(name = "order_no", nullable = false, unique = true, columnDefinition = "VARCHAR(50) COMMENT '订单编号'")
+    private String orderNo;
 
     @Column(name = "total_amount", nullable = false, columnDefinition = "DECIMAL(10,2) COMMENT '订单总金额'")
     private BigDecimal totalAmount;

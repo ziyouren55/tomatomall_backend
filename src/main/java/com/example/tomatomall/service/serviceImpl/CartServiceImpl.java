@@ -91,6 +91,7 @@ public class CartServiceImpl implements CartService {
             newCart.setUserId(userId);
             newCart.setProductId(Integer.valueOf(cartItemVO.getProductId()));
             newCart.setQuantity(cartItemVO.getQuantity());
+            newCart.setState("SHOW"); // 设置默认状态为显示
             savedCart = cartRepository.save(newCart);
         }
 
@@ -139,7 +140,7 @@ public class CartServiceImpl implements CartService {
         }
 
         Stockpile stockpile = stockpileOpt.get();
-        2025-12-29 00:56:49.187  WARN 18900 --- [nio-8080-exec-5] o.s.w.s.s.t.h.DefaultSockJsService       : Origin header value 'http://localhost:5175' not allowed.        int available = stockpile.getAmount() - stockpile.getFrozen();
+        int available = stockpile.getAmount() - stockpile.getFrozen();
         if (available < updateQuantityVO.getQuantity()) {
             throw TomatoMallException.cartItemQuantityOutOfStock();
         }
@@ -221,6 +222,7 @@ public class CartServiceImpl implements CartService {
         // 创建订单
         Order order = new Order();
         order.setUserId(userId);
+        order.setOrderNo(generateOrderNo()); // 生成订单编号
         order.setStatus(OrderStatus.PENDING.getCode());
         order.setPaymentMethod(payment_method);
         order.setCreateTime(Timestamp.valueOf(LocalDateTime.now()));
@@ -269,5 +271,15 @@ public class CartServiceImpl implements CartService {
         orderSubmitVO.setOrderId(String.valueOf(orderId));
 
         return orderSubmitVO;
+    }
+
+    /**
+     * 生成订单编号
+     * 格式: yyyyMMddHHmmss + 6位随机数
+     */
+    private String generateOrderNo() {
+        String timestamp = LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        int random = (int) ((Math.random() * 9 + 1) * 100000);
+        return timestamp + random;
     }
 }

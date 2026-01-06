@@ -15,6 +15,7 @@ public interface ChatService {
     ChatSessionVO getChatSession(Integer sessionId, Integer userId);
     ChatSession createOrGetSession(Integer customerId, Integer storeId);
     ChatSession createOrGetSessionWithCustomer(Integer merchantId, Integer customerId);
+    ChatSession createOrGetSessionWithUser(Integer userId1, Integer userId2);
 
     // 消息管理
     PageResultVO<ChatMessageVO> getSessionMessages(Integer sessionId, Integer userId, Integer page, Integer pageSize);

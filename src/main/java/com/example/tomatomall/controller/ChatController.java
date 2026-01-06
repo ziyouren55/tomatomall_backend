@@ -77,6 +77,17 @@ public class ChatController {
         return Response.buildSuccess(sessionVO);
     }
 
+    // 创建与指定用户的聊天会话（用户间直接聊天）
+    @PostMapping("/sessions/with-user")
+    public Response<ChatSessionVO> createSessionWithUser(@RequestBody CreateSessionWithUserRequest request) {
+        Integer currentUserId = UserContext.getCurrentUserId();
+        if (currentUserId == null) throw TomatoMallException.notLogin();
+
+        ChatSession session = chatService.createOrGetSessionWithUser(currentUserId, request.getTargetUserId());
+        ChatSessionVO sessionVO = chatService.getChatSession(session.getId(), currentUserId);
+        return Response.buildSuccess(sessionVO);
+    }
+
     // 发送消息
     @PostMapping("/sessions/{sessionId}/messages")
     public Response<ChatMessageVO> sendMessage(@PathVariable Integer sessionId, @RequestBody SendMessageRequest request) {
@@ -174,5 +185,17 @@ class SendMessageRequest {
 
     public void setMessageType(String messageType) {
         this.messageType = messageType;
+    }
+}
+
+class CreateSessionWithUserRequest {
+    private Integer targetUserId;
+
+    public Integer getTargetUserId() {
+        return targetUserId;
+    }
+
+    public void setTargetUserId(Integer targetUserId) {
+        this.targetUserId = targetUserId;
     }
 }

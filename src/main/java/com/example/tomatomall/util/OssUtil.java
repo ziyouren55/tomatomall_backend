@@ -32,7 +32,8 @@ public class OssUtil {
      */
     public String upload(String objectName, InputStream inputStream) {
         // 创建 OSSClient 实例
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
+        String fullEndpoint = endpoint.startsWith("http") ? endpoint : "https://" + endpoint;
+        OSS ossClient = new OSSClientBuilder().build(fullEndpoint, accessKeyId, accessKeySecret);
         try {
             // 创建 PutObjectRequest 对象
             PutObjectRequest putObjectRequest = new PutObjectRequest(bucketName, objectName, inputStream);
@@ -43,6 +44,9 @@ public class OssUtil {
             return ossClient.generatePresignedUrl(bucketName, objectName, new Date(System.currentTimeMillis() + 3600L * 1000))
                     .toString()
                     .split("\\?Expires")[0];
+        } catch (Exception e) {
+            e.printStackTrace();
+            throw new RuntimeException("OSS上传失败: " + e.getMessage(), e);
         } finally {
             if (ossClient != null) {
                 ossClient.shutdown();

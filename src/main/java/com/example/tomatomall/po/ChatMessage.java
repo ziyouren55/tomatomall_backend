@@ -23,6 +23,9 @@ public class ChatMessage {
     @Column(name = "sender_id", nullable = false)
     private Integer senderId;
 
+    @Column(name = "receiver_id", nullable = false)
+    private Integer receiverId;
+
     @Column(name = "sender_role", nullable = false)
     private String senderRole;
 
