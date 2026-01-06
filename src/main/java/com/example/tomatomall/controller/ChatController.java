@@ -104,6 +104,7 @@ public class ChatController {
         messageVO.setId(message.getId());
         messageVO.setSessionId(message.getSessionId());
         messageVO.setSenderId(message.getSenderId());
+        messageVO.setReceiverId(message.getReceiverId());
         messageVO.setSenderRole(message.getSenderRole());
         messageVO.setContent(message.getContent());
         messageVO.setMessageType(message.getMessageType());

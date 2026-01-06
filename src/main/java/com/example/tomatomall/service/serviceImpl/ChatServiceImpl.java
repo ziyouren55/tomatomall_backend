@@ -206,6 +206,12 @@ public class ChatServiceImpl implements ChatService {
         message.setSessionId(sessionId);
         message.setSenderId(senderId);
         message.setSenderRole(actualSenderRole);
+
+        // 设置接收者ID
+        Integer receiverId = "CUSTOMER".equals(actualSenderRole) ?
+            session.getMerchantId() : session.getCustomerId();
+        message.setReceiverId(receiverId);
+
         message.setContent(content);
         message.setMessageType(messageType);
 

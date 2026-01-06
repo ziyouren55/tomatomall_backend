@@ -8,6 +8,7 @@ public class ChatMessageVO {
     private Integer id;
     private Integer sessionId;
     private Integer senderId;
+    private Integer receiverId;
     private String senderRole;
     private String senderName;
     private String senderAvatar;
