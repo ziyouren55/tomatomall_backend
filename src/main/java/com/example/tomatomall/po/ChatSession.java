@@ -17,13 +17,13 @@ public class ChatSession {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(name = "customer_id", nullable = false)
-    private Integer customerId;
+    @Column(name = "user1_id", nullable = false)
+    private Integer user1Id;
 
-    @Column(name = "merchant_id", nullable = false)
-    private Integer merchantId;
+    @Column(name = "user2_id", nullable = false)
+    private Integer user2Id;
 
-    @Column(name = "store_id", nullable = false)
+    @Column(name = "store_id")
     private Integer storeId;
 
     @Column(name = "last_message")
@@ -32,11 +32,11 @@ public class ChatSession {
     @Column(name = "last_message_time")
     private Timestamp lastMessageTime;
 
-    @Column(name = "unread_count_customer", columnDefinition = "INT DEFAULT 0")
-    private Integer unreadCountCustomer = 0;
+    @Column(name = "unread_count_user1", columnDefinition = "INT DEFAULT 0")
+    private Integer unreadCountUser1 = 0;
 
-    @Column(name = "unread_count_merchant", columnDefinition = "INT DEFAULT 0")
-    private Integer unreadCountMerchant = 0;
+    @Column(name = "unread_count_user2", columnDefinition = "INT DEFAULT 0")
+    private Integer unreadCountUser2 = 0;
 
     @Column(name = "status", columnDefinition = "VARCHAR(20) DEFAULT 'ACTIVE'")
     private String status = "ACTIVE";

@@ -53,7 +53,7 @@ public class ChatServiceImpl implements ChatService {
         }
 
         ChatSession session = sessionOpt.get();
-        if (!session.getCustomerId().equals(userId) && !session.getMerchantId().equals(userId)) {
+        if (!session.getUser1Id().equals(userId) && !session.getUser2Id().equals(userId)) {
             throw TomatoMallException.permissionDenied();
         }
 
@@ -63,22 +63,27 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional
     public ChatSession createOrGetSession(Integer customerId, Integer storeId) {
-        Optional<ChatSession> existingSession = chatSessionRepository.findByCustomerIdAndStoreId(customerId, storeId);
+        // 获取店铺对应的商家ID
+        Optional<Store> storeOpt = storeRepository.findById(storeId);
+        if (storeOpt.isEmpty()) {
+            throw TomatoMallException.storeNotFind();
+        }
+        Integer merchantId = storeOpt.get().getMerchantId();
+
+        // 确保user1Id是较小ID（发起者），user2Id是较大ID
+        Integer user1Id = Math.min(customerId, merchantId);
+        Integer user2Id = Math.max(customerId, merchantId);
+
+        Optional<ChatSession> existingSession = chatSessionRepository.findByUser1IdAndUser2IdAndStoreId(user1Id, user2Id, storeId);
         if (existingSession.isPresent()) {
             return existingSession.get();
         }
 
         // 创建新会话
         ChatSession session = new ChatSession();
-        session.setCustomerId(customerId);
+        session.setUser1Id(user1Id);
+        session.setUser2Id(user2Id);
         session.setStoreId(storeId);
-
-        // 获取店铺对应的商家ID
-        Optional<Store> storeOpt = storeRepository.findById(storeId);
-        if (storeOpt.isEmpty()) {
-            throw TomatoMallException.storeNotFind();
-        }
-        session.setMerchantId(storeOpt.get().getMerchantId());
 
         return chatSessionRepository.save(session);
     }
@@ -95,17 +100,21 @@ public class ChatServiceImpl implements ChatService {
         // 使用第一个店铺ID创建会话
         Integer storeId = merchantStores.get(0).getId();
 
+        // 确保user1Id是较小ID，user2Id是较大ID
+        Integer user1Id = Math.min(customerId, merchantId);
+        Integer user2Id = Math.max(customerId, merchantId);
+
         // 检查是否已存在会话
-        Optional<ChatSession> existingSession = chatSessionRepository.findByCustomerIdAndStoreId(customerId, storeId);
+        Optional<ChatSession> existingSession = chatSessionRepository.findByUser1IdAndUser2IdAndStoreId(user1Id, user2Id, storeId);
         if (existingSession.isPresent()) {
             return existingSession.get();
         }
 
         // 创建新会话
         ChatSession session = new ChatSession();
-        session.setCustomerId(customerId);
+        session.setUser1Id(user1Id);
+        session.setUser2Id(user2Id);
         session.setStoreId(storeId);
-        session.setMerchantId(merchantId);
 
         return chatSessionRepository.save(session);
     }
@@ -121,37 +130,30 @@ public class ChatServiceImpl implements ChatService {
         // 验证两个用户都存在
         Optional<Account> user1Opt = accountRepository.findById(userId1);
         Optional<Account> user2Opt = accountRepository.findById(userId2);
-        
+
         if (user1Opt.isEmpty() || user2Opt.isEmpty()) {
             throw new TomatoMallException("用户不存在");
         }
 
-        // 为了保证会话唯一性，我们需要一个虚拟的storeId
-        // 使用一个特殊的规则：将两个用户ID排序后组合成一个唯一标识
-        // 这样无论谁发起聊天，都能找到同一个会话
-        Integer smallerId = Math.min(userId1, userId2);
-        Integer largerId = Math.max(userId1, userId2);
-        
-        // 使用负数作为虚拟storeId，避免与真实店铺ID冲突
-        // 格式：-1000000 - (smallerId * 100000 + largerId)
-        Integer virtualStoreId = -1000000 - (smallerId * 100000 + largerId);
+        // 确保user1Id是较小ID（发起者），user2Id是较大ID，保证会话唯一性
+        Integer user1Id = Math.min(userId1, userId2);
+        Integer user2Id = Math.max(userId1, userId2);
 
-        // 检查是否已存在会话（使用customerId=smallerId, merchantId=largerId, storeId=virtualStoreId）
-        Optional<ChatSession> existingSession = chatSessionRepository.findByCustomerIdAndStoreId(smallerId, virtualStoreId);
+        // 检查是否已存在会话（用户对用户聊天没有storeId）
+        Optional<ChatSession> existingSession = chatSessionRepository.findByUser1IdAndUser2IdAndStoreIdIsNull(user1Id, user2Id);
         if (existingSession.isPresent()) {
             return existingSession.get();
         }
 
         // 创建新会话
         ChatSession session = new ChatSession();
-        session.setCustomerId(smallerId);
-        session.setMerchantId(largerId);
-        session.setStoreId(virtualStoreId);
-        
+        session.setUser1Id(user1Id);
+        session.setUser2Id(user2Id);
+
         // 显式设置默认值
         session.setStatus("ACTIVE");
-        session.setUnreadCountCustomer(0);
-        session.setUnreadCountMerchant(0);
+        session.setUnreadCountUser1(0);
+        session.setUnreadCountUser2(0);
 
         return chatSessionRepository.save(session);
     }
@@ -165,7 +167,7 @@ public class ChatServiceImpl implements ChatService {
         }
 
         ChatSession session = sessionOpt.get();
-        if (!session.getCustomerId().equals(userId) && !session.getMerchantId().equals(userId)) {
+        if (!session.getUser1Id().equals(userId) && !session.getUser2Id().equals(userId)) {
             throw TomatoMallException.permissionDenied();
         }
 
@@ -190,16 +192,19 @@ public class ChatServiceImpl implements ChatService {
 
         ChatSession session = sessionOpt.get();
 
-        // 根据senderId确定实际的发送者角色
-        String actualSenderRole;
-        if (session.getCustomerId().equals(senderId)) {
-            actualSenderRole = "CUSTOMER";
-        } else if (session.getMerchantId().equals(senderId)) {
-            actualSenderRole = "MERCHANT";
-        } else {
+        // 验证发送者是会话参与者
+        if (!session.getUser1Id().equals(senderId) && !session.getUser2Id().equals(senderId)) {
             // 用户不是该会话的参与者
             throw TomatoMallException.permissionDenied();
         }
+
+        // 根据发送者ID动态确定角色（需要查询用户角色）
+        Optional<Account> senderOpt = accountRepository.findById(senderId);
+        if (senderOpt.isEmpty()) {
+            throw TomatoMallException.permissionDenied();
+        }
+
+        String actualSenderRole = senderOpt.get().getRole().name();
 
         // 创建消息
         ChatMessage message = new ChatMessage();
@@ -207,9 +212,9 @@ public class ChatServiceImpl implements ChatService {
         message.setSenderId(senderId);
         message.setSenderRole(actualSenderRole);
 
-        // 设置接收者ID
-        Integer receiverId = "CUSTOMER".equals(actualSenderRole) ?
-            session.getMerchantId() : session.getCustomerId();
+        // 设置接收者ID（另一个参与者）
+        Integer receiverId = session.getUser1Id().equals(senderId) ?
+            session.getUser2Id() : session.getUser1Id();
         message.setReceiverId(receiverId);
 
         message.setContent(content);
@@ -222,11 +227,11 @@ public class ChatServiceImpl implements ChatService {
         session.setLastMessageTime(savedMessage.getCreatedAt());
 
         // 更新未读消息计数
-        boolean isCustomer = "CUSTOMER".equals(actualSenderRole);
-        if (isCustomer) {
-            session.setUnreadCountMerchant(session.getUnreadCountMerchant() + 1);
+        boolean isParticipant1 = session.getUser1Id().equals(senderId);
+        if (isParticipant1) {
+            session.setUnreadCountUser2(session.getUnreadCountUser2() + 1);
         } else {
-            session.setUnreadCountCustomer(session.getUnreadCountCustomer() + 1);
+            session.setUnreadCountUser1(session.getUnreadCountUser1() + 1);
         }
 
         chatSessionRepository.save(session);
@@ -240,7 +245,8 @@ public class ChatServiceImpl implements ChatService {
         pushData.put("message", messageVO);
         pushData.put("updatedSession", sessionVO);
 
-        String receiverUserId = String.valueOf(isCustomer ? session.getMerchantId() : session.getCustomerId());
+        String receiverUserId = String.valueOf(session.getUser1Id().equals(senderId) ?
+            session.getUser2Id() : session.getUser1Id());
         String senderUserId = String.valueOf(senderId);
 
         // 使用与通知功能一致的队列路径推送复合对象给接收方
@@ -279,12 +285,16 @@ public class ChatServiceImpl implements ChatService {
         }
 
         ChatSession session = sessionOpt.get();
-        if (session.getCustomerId().equals(userId)) {
-            session.setUnreadCountCustomer(0);
-        } else if (session.getMerchantId().equals(userId)) {
-            session.setUnreadCountMerchant(0);
-        } else {
+        // 验证用户是会话参与者
+        if (!session.getUser1Id().equals(userId) && !session.getUser2Id().equals(userId)) {
             throw TomatoMallException.permissionDenied();
+        }
+
+        // 根据用户ID重置对应的未读计数
+        if (session.getUser1Id().equals(userId)) {
+            session.setUnreadCountUser1(0);
+        } else {
+            session.setUnreadCountUser2(0);
         }
 
         chatSessionRepository.save(session);
@@ -295,10 +305,10 @@ public class ChatServiceImpl implements ChatService {
     public void markAllSessionsAsRead(Integer userId) {
         List<ChatSession> sessions = chatSessionRepository.findActiveSessionsByUserId(userId);
         for (ChatSession session : sessions) {
-            if (session.getCustomerId().equals(userId)) {
-                session.setUnreadCountCustomer(0);
+            if (session.getUser1Id().equals(userId)) {
+                session.setUnreadCountUser1(0);
             } else {
-                session.setUnreadCountMerchant(0);
+                session.setUnreadCountUser2(0);
             }
         }
         chatSessionRepository.saveAll(sessions);
@@ -318,7 +328,7 @@ public class ChatServiceImpl implements ChatService {
         }
 
         ChatSession session = sessionOpt.get();
-        if (!session.getCustomerId().equals(userId) && !session.getMerchantId().equals(userId)) {
+        if (!session.getUser1Id().equals(userId) && !session.getUser2Id().equals(userId)) {
             throw TomatoMallException.permissionDenied();
         }
 
@@ -329,30 +339,64 @@ public class ChatServiceImpl implements ChatService {
     private ChatSessionVO convertToSessionVO(ChatSession session) {
         ChatSessionVO vo = new ChatSessionVO();
         vo.setId(session.getId());
-        vo.setCustomerId(session.getCustomerId());
-        vo.setMerchantId(session.getMerchantId());
         vo.setStoreId(session.getStoreId());
         vo.setLastMessage(session.getLastMessage());
         vo.setLastMessageTime(session.getLastMessageTime());
-        vo.setUnreadCountCustomer(session.getUnreadCountCustomer());
-        vo.setUnreadCountMerchant(session.getUnreadCountMerchant());
         vo.setStatus(session.getStatus());
 
-        // 获取店铺信息
-        Optional<Store> storeOpt = storeRepository.findById(session.getStoreId());
-        storeOpt.ifPresent(store -> vo.setStoreName(store.getName()));
+        // 设置参与者信息（动态判断角色）
+        Integer user1Id = session.getUser1Id();
+        Integer user2Id = session.getUser2Id();
 
-        // 获取用户信息
-        Optional<Account> customerOpt = accountRepository.findById(session.getCustomerId());
-        if (customerOpt.isPresent()) {
-            vo.setCustomerName(customerOpt.get().getName());
-            vo.setCustomerAvatar(customerOpt.get().getAvatar());
+        // 获取参与者信息
+        Optional<Account> participant1Opt = accountRepository.findById(user1Id);
+        Optional<Account> participant2Opt = accountRepository.findById(user2Id);
+
+        // 根据用户角色动态分配customer和merchant
+        if (participant1Opt.isPresent() && participant2Opt.isPresent()) {
+            Account participant1 = participant1Opt.get();
+            Account participant2 = participant2Opt.get();
+
+            // 如果participant1是商家，participant2是顾客
+            if ("MERCHANT".equals(participant1.getRole().name())) {
+                vo.setMerchantId(user1Id);
+                vo.setCustomerId(user2Id);
+                vo.setMerchantName(participant1.getName());
+                vo.setMerchantAvatar(participant1.getAvatar());
+                vo.setCustomerName(participant2.getName());
+                vo.setCustomerAvatar(participant2.getAvatar());
+                vo.setUnreadCountMerchant(session.getUnreadCountUser1());
+                vo.setUnreadCountCustomer(session.getUnreadCountUser2());
+            }
+            // 如果participant2是商家，participant1是顾客
+            else if ("MERCHANT".equals(participant2.getRole().name())) {
+                vo.setMerchantId(user2Id);
+                vo.setCustomerId(user1Id);
+                vo.setMerchantName(participant2.getName());
+                vo.setMerchantAvatar(participant2.getAvatar());
+                vo.setCustomerName(participant1.getName());
+                vo.setCustomerAvatar(participant1.getAvatar());
+                vo.setUnreadCountMerchant(session.getUnreadCountUser2());
+                vo.setUnreadCountCustomer(session.getUnreadCountUser1());
+            }
+            // 如果都是顾客或其他角色（用户对用户聊天）
+            else {
+                // 保持原有的ID顺序，但角色都设为顾客（前端会特殊处理）
+                vo.setCustomerId(user1Id);
+                vo.setMerchantId(user2Id);
+                vo.setCustomerName(participant1.getName());
+                vo.setCustomerAvatar(participant1.getAvatar());
+                vo.setMerchantName(participant2.getName());
+                vo.setMerchantAvatar(participant2.getAvatar());
+                vo.setUnreadCountCustomer(session.getUnreadCountUser1());
+                vo.setUnreadCountMerchant(session.getUnreadCountUser2());
+            }
         }
 
-        Optional<Account> merchantOpt = accountRepository.findById(session.getMerchantId());
-        if (merchantOpt.isPresent()) {
-            vo.setMerchantName(merchantOpt.get().getName());
-            vo.setMerchantAvatar(merchantOpt.get().getAvatar());
+        // 获取店铺信息
+        if (session.getStoreId() != null) {
+            Optional<Store> storeOpt = storeRepository.findById(session.getStoreId());
+            storeOpt.ifPresent(store -> vo.setStoreName(store.getName()));
         }
 
         return vo;

@@ -1,7 +1,9 @@
 package com.example.tomatomall.service.serviceImpl;
 
 import com.example.tomatomall.enums.CouponType;
+import com.example.tomatomall.enums.UserRole;
 import com.example.tomatomall.exception.TomatoMallException;
+import com.example.tomatomall.util.UserContext;
 import com.example.tomatomall.po.*;
 import com.example.tomatomall.repository.*;
 import com.example.tomatomall.service.CouponService;
@@ -52,6 +54,9 @@ public class CouponServiceImpl implements CouponService
 
     @Autowired
     private StoreRepository storeRepository;
+
+    @Autowired
+    private com.example.tomatomall.service.NotificationService notificationService;
 
     // 获取所有优惠券
     @Override
@@ -424,32 +429,51 @@ public class CouponServiceImpl implements CouponService
     @Override
     @Transactional
     public UserCouponVO createAndIssueChatCoupon(Integer merchantId, IssueChatCouponVO request) {
-        // 1. 验证商家权限
+        // 1. 验证当前用户是商家
+        UserRole currentUserRole = UserContext.getCurrentUserRole();
+        if (currentUserRole != UserRole.MERCHANT) {
+            throw new TomatoMallException("只有商家才能发放优惠券");
+        }
+
+        // 2. 验证商家权限（检查是否有权限为此商品发放优惠券）
         if (!validateMerchantProductPermission(merchantId, request.getProductId())) {
             throw new TomatoMallException("您没有权限为此商品发放优惠券");
         }
 
-        // 2. 获取聊天会话信息，确认客户身份
+        // 3. 获取聊天会话信息，验证商家是会话参与者
         Optional<ChatSession> sessionOpt = chatSessionRepository.findById(request.getSessionId());
         if (sessionOpt.isEmpty()) {
             throw new TomatoMallException("聊天会话不存在");
         }
 
         ChatSession session = sessionOpt.get();
-        if (!session.getMerchantId().equals(merchantId)) {
-            throw new TomatoMallException("您不是此会话的商家");
+        // 验证当前商家是会话参与者
+        if (!session.getUser1Id().equals(merchantId) && !session.getUser2Id().equals(merchantId)) {
+            throw new TomatoMallException("您不是此会话的参与者");
         }
 
-        Integer customerId = session.getCustomerId();
+        // 4. 动态确定顾客ID（另一个参与者）
+        Integer customerId = session.getUser1Id().equals(merchantId) ?
+            session.getUser2Id() : session.getUser1Id();
 
-        // 3. 创建私人优惠券模板（type = "private"）
+        // 验证顾客存在且不是商家（防止商家之间互相发券）
+        Optional<Account> customerOpt = accountRepository.findById(customerId);
+        if (customerOpt.isEmpty()) {
+            throw new TomatoMallException("接收优惠券的用户不存在");
+        }
+
+        if (UserRole.MERCHANT.name().equals(customerOpt.get().getRole().name())) {
+            throw new TomatoMallException("不能向其他商家发放优惠券");
+        }
+
+        // 5. 创建私人优惠券模板（type = "private"）
         CouponVO privateCouponVO = createPrivateCouponTemplate(request, merchantId);
         CouponVO createdCoupon = createCoupon(privateCouponVO);
 
-        // 4. 发放优惠券给用户
+        // 6. 发放优惠券给用户
         UserCouponVO userCoupon = issueCouponToUser(createdCoupon.getId(), customerId, request.getRemark());
 
-        // 5. 设置商品限制和商家信息
+        // 7. 设置商品限制和商家信息
         Optional<UserCoupon> userCouponEntityOpt = userCouponRepository.findById(userCoupon.getId());
         if (userCouponEntityOpt.isPresent()) {
             UserCoupon userCouponEntity = userCouponEntityOpt.get();
@@ -462,6 +486,14 @@ public class CouponServiceImpl implements CouponService
             userCoupon.setProductId(request.getProductId());
             userCoupon.setMerchantId(merchantId);
             userCoupon.setIssuedRemark(request.getRemark());
+        }
+
+        // 8. 发送优惠券发放通知给用户
+        try {
+            sendCouponIssuedNotification(customerId, userCoupon);
+        } catch (Exception e) {
+            // 通知发送失败不影响优惠券发放成功
+            System.err.println("发送优惠券发放通知失败: " + e.getMessage());
         }
 
         return userCoupon;
@@ -491,6 +523,39 @@ public class CouponServiceImpl implements CouponService
     }
 
 
+
+    /**
+     * 发送优惠券发放通知给用户
+     */
+    private void sendCouponIssuedNotification(Integer customerId, UserCouponVO userCoupon) {
+        try {
+            com.example.tomatomall.kafka.NotificationMessage notificationMessage =
+                new com.example.tomatomall.kafka.NotificationMessage();
+
+            notificationMessage.setType("COUPON_ISSUED");
+            notificationMessage.setTargetUserId(customerId);
+
+            // 构建通知payload
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("couponId", userCoupon.getCouponId());
+            payload.put("couponName", userCoupon.getCouponName());
+            payload.put("discountAmount", userCoupon.getDiscountAmount());
+            payload.put("discountPercentage", userCoupon.getDiscountPercentage());
+            payload.put("minimumPurchase", userCoupon.getMinimumPurchase());
+            payload.put("validFrom", userCoupon.getValidFrom());
+            payload.put("validTo", userCoupon.getValidTo());
+
+            notificationMessage.setPayload(payload);
+
+            // 发送通知（会通过NotificationServiceImpl.processNotificationMessage处理）
+            notificationService.processNotificationMessage(notificationMessage);
+
+        } catch (Exception e) {
+            // 记录错误但不抛出异常，避免影响优惠券发放的主流程
+            System.err.println("发送优惠券发放通知失败: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
 
     /**
      * 验证优惠券的商品限制
