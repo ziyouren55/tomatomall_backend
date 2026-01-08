@@ -27,3 +27,24 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+      # 降低堆内存到384MB（适合你的内存环境）
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
+      # 减少直接内存到128MB
+      KAFKA_OPTS: "-XX:MaxDirectMemorySize=128m -XX:+UseCompressedOops -XX:+UseCompressedClassPointers"
+      
+      # 轻量级GC配置，减少内存压力
+      KAFKA_JVM_PERFORMANCE_OPTS: "-XX:+UseSerialGC -XX:MaxGCPauseMillis=100"
+      
+      # 减少Kafka内部缓存
+      KAFKA_MESSAGE_MAX_BYTES: 1048576  # 1MB
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 1048576
+      KAFKA_MAX_PARTITION_FETCH_BYTES: 1048576
+      
+    # 降低内存限制到512MB
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
