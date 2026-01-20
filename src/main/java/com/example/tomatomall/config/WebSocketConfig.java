@@ -20,12 +20,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // 限制允许的前端 origin，避免浏览器因 credentials 模式下 Access-Control-Allow-Origin 为 '*' 而拒绝
         // 使用自定义 HandshakeHandler 从 token 中解析 Principal
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("http://localhost:5173")
+                .setAllowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*")
                 .setHandshakeHandler(new TokenHandshakeHandler(tokenUtil))
                 .withSockJS();
         // also support /api/ws in case frontend base URL includes /api prefix
         registry.addEndpoint("/api/ws")
-                .setAllowedOriginPatterns("http://localhost:5173")
+                .setAllowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*")
                 .setHandshakeHandler(new TokenHandshakeHandler(tokenUtil))
                 .withSockJS();
     }
