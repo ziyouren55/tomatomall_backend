@@ -4,3 +4,4 @@
 *.iml
 log
 .vscode/
+temp_dir
