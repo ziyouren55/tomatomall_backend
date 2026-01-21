@@ -1,7 +1,9 @@
 package com.example.tomatomall.controller;
 
+import com.example.tomatomall.exception.TomatoMallException;
 import com.example.tomatomall.service.AccountService;
 import com.example.tomatomall.service.SchoolVerificationService;
+import com.example.tomatomall.util.TokenUtil;
 import com.example.tomatomall.vo.accounts.AccountVO;
 import com.example.tomatomall.vo.accounts.SchoolVerificationVO;
 import com.example.tomatomall.vo.accounts.UserSchoolVO;
@@ -20,6 +22,9 @@ public class AccountController {
 
     @Resource
     SchoolVerificationService schoolVerificationService;
+
+    @Resource
+    TokenUtil tokenUtil;
 
     /**
      * 获取用户详情
@@ -94,6 +99,38 @@ public class AccountController {
     @PostMapping("/login")
     public Response<String> login(@RequestBody AccountVO accountVO) {
         return Response.buildSuccess(accountService.login(accountVO));
+    }
+
+    /**
+     * 验证token有效性（轻量级接口，用于前端状态检查）
+     */
+    @PostMapping("/validate-token")
+    public Response<Boolean> validateToken(@RequestHeader("token") String token) {
+        boolean isValid = tokenUtil.verifyToken(token);
+        return Response.buildSuccess(isValid);
+    }
+
+    /**
+     * 获取当前登录用户信息（从token中解析）
+     */
+    @GetMapping("/current-user")
+    public Response<AccountVO> getCurrentUser(@RequestHeader("token") String token) {
+        // 从token中获取用户ID，然后查询用户信息
+        Integer userId = tokenUtil.getUserId(token);
+        if (userId == null) {
+            throw TomatoMallException.notLogin();
+        }
+
+        return Response.buildSuccess(accountService.getUserById(userId));
+    }
+
+    /**
+     * 用户登出
+     */
+    @PostMapping("/logout")
+    public Response<String> logout(@RequestHeader("token") String token) {
+        tokenUtil.invalidateToken(token);
+        return Response.buildSuccess("登出成功");
     }
 
     /**

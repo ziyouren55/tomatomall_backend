@@ -45,6 +45,10 @@ public class LoginInterceptor implements HandlerInterceptor
         if (token != null && tokenUtil.verifyToken(token))
         {
             Account account = tokenUtil.getAccount(token);
+
+            // 刷新token过期时间（用户活跃时延长会话）
+            tokenUtil.refreshToken(token);
+
             // 保持原有的 request/session 属性设置，兼容老代码
             request.getSession().setAttribute("currentUser", account);
             request.setAttribute("currentUser", account);
@@ -105,6 +109,11 @@ public class LoginInterceptor implements HandlerInterceptor
             return true;
         }
 
+        // 热门推荐接口：GET /api/products/hot-recommend（允许游客访问）
+        if ("GET".equalsIgnoreCase(method) && "/api/products/hot-recommend".equals(path)) {
+            return true;
+        }
+
         // 支付宝回调/回跳：路径大小写、前缀不敏感（/api 可有可无）
         if (lowerPath.contains("/orders/notify") || lowerPath.contains("/orders/returnurl")) {
             return true;
@@ -122,6 +131,26 @@ public class LoginInterceptor implements HandlerInterceptor
 
         // 活跃论坛接口：GET /api/forums/active
         if ("GET".equalsIgnoreCase(method) && "/api/forums/active".equals(path)) {
+            return true;
+        }
+
+        // 分页获取活跃论坛：GET /api/forums/active/page
+        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/forums/active/page")) {
+            return true;
+        }
+
+        // 分页获取全部论坛：GET /api/forums/page
+        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/forums/page")) {
+            return true;
+        }
+
+        // 搜索论坛：GET /api/forums/search
+        if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/forums/search")) {
+            return true;
+        }
+
+        // 检查书籍是否存在论坛：GET /api/forums/book/{bookId}/exists
+        if ("GET".equalsIgnoreCase(method) && path.matches("/api/forums/book/\\d+/exists")) {
             return true;
         }
 

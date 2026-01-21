@@ -6,6 +6,7 @@ import com.example.tomatomall.exception.TomatoMallException;
 import com.example.tomatomall.po.*;
 import com.example.tomatomall.repository.*;
 import com.example.tomatomall.service.ForumService;
+import com.example.tomatomall.service.HotProductService;
 import com.example.tomatomall.service.OrderService;
 import com.example.tomatomall.util.AlipayUtil;
 import com.example.tomatomall.vo.shopping.OrderVO;
@@ -102,6 +103,9 @@ public class OrderServiceImpl implements OrderService {
 
     @Autowired
     StoreRepository storeRepository;
+
+    @Autowired
+    HotProductService hotProductService;
 
     @Override
     public List<OrderVO> getAllOrders() {
@@ -475,6 +479,14 @@ public class OrderServiceImpl implements OrderService {
             Integer quantity = item.getQuantity();
                 // 更新销量并检查是否需要创建论坛
                 forumService.incrementSalesAndCheckForum(productId, quantity);
+
+                // 同时更新Redis热度统计中的销量数据
+                try {
+                    hotProductService.incrementSalesCount(productId, quantity);
+                } catch (Exception e) {
+                    // 热度统计更新失败不影响订单主流程
+                    System.err.println("更新商品热度统计失败: productId=" + productId + ", error=" + e.getMessage());
+                }
         }
     }
 

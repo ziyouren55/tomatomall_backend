@@ -10,6 +10,7 @@ import java.net.URI;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 在 WebSocket 握手阶段解析 token，并将对应的 Account id 作为 Principal 的 name
@@ -27,6 +28,10 @@ public class TokenHandshakeHandler extends DefaultHandshakeHandler {
     protected Principal determineUser(@org.springframework.lang.NonNull ServerHttpRequest request,
                                      @org.springframework.lang.NonNull WebSocketHandler wsHandler,
                                      @org.springframework.lang.NonNull Map<String, Object> attributes) {
+        // 为每个WebSocket会话分配唯一ID，用于区分当前会话和其他会话
+        String sessionId = UUID.randomUUID().toString();
+        attributes.put("websocket.session.id", sessionId);
+
         try {
             // 尝试从 header 中取 token
             List<String> tokens = request.getHeaders().get("token");
@@ -49,6 +54,10 @@ public class TokenHandshakeHandler extends DefaultHandshakeHandler {
             if (token != null && tokenUtil.verifyToken(token)) {
                 Account account = tokenUtil.getAccount(token);
                 final String name = String.valueOf(account.getId());
+
+                // 将token也存储在attributes中，方便后续使用
+                attributes.put("websocket.user.token", token);
+
                 return new Principal() {
                     @Override
                     public String getName() {

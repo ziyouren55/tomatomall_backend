@@ -151,4 +151,14 @@ public class ProductController
         return Response.buildSuccess(productService.getProductsByStore(storeId, page, pageSize));
     }
 
+    /**
+     * 获取热门推荐商品（基于销量、点击量、评分等综合热度排序）
+     */
+    @GetMapping("/hot-recommend")
+    public Response<RecommendSearchResultVO> getHotRecommendations(
+            @RequestParam(defaultValue = "0") Integer page,
+            @RequestParam(defaultValue = "12") Integer pageSize) {
+        return Response.buildSuccess(productService.getHotRecommendations(page, pageSize));
+    }
+
 }

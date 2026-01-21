@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import com.example.tomatomall.repository.SchoolVerificationRepository;
 import com.example.tomatomall.repository.SchoolRepository;
+import com.example.tomatomall.service.HotProductService;
 import com.example.tomatomall.po.SchoolVerification;
 import com.example.tomatomall.po.School;
 
@@ -46,6 +47,8 @@ public class ProductServiceImpl implements ProductService {
     private SchoolVerificationRepository schoolVerificationRepository;
     @Autowired
     private SchoolRepository schoolRepository;
+    @Autowired
+    private HotProductService hotProductService;
 
     @Override
     public SearchResultVO getProductList(Integer page, Integer pageSize, String sortBy, String sortOrder) {
@@ -119,10 +122,13 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public ProductVO getProduct(Integer id) {
         Optional<Product> product = productRepository.findById(id);
-        if (product.isPresent())
+        if (product.isPresent()) {
+            // 增加商品点击量（用于热门推荐计算）
+            hotProductService.incrementClickCount(id);
             return product.get().toVO();
-        else
+        } else {
             throw TomatoMallException.productNotFind();
+        }
     }
 
     @Override
@@ -205,6 +211,9 @@ public class ProductServiceImpl implements ProductService {
             newStockpile.setFrozen(0);
             stockpileRepository.save(newStockpile);
         }
+
+        // 初始化商品热门统计数据
+        hotProductService.initializeProductStats(newProduct.getId());
 
         return newProduct.toVO();
     }
@@ -625,5 +634,10 @@ public class ProductServiceImpl implements ProductService {
         return products.stream()
                 .map(Product::toVO)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public RecommendSearchResultVO getHotRecommendations(Integer page, Integer pageSize) {
+        return hotProductService.getHotRecommendations(page, pageSize);
     }
 }

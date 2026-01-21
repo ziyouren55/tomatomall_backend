@@ -1,17 +1,63 @@
+version: '3.8'
 name: tomatomall_backend
+
 services:
+  # MySQL数据库服务
+  mysql:
+    image: mysql:8.0
+    container_name: tomatomall_mysql
+    restart: unless-stopped
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: hud002hsp
+      MYSQL_DATABASE: TomatoMall
+      MYSQL_USER: tomatomall
+      MYSQL_PASSWORD: tomatomall123
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./src/sql:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Redis缓存服务
+  redis:
+    image: redis:7.0-alpine
+    container_name: tomatomall_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Zookeeper服务
   zookeeper:
     image: confluentinc/cp-zookeeper:7.4.0
+    container_name: tomatomall_zookeeper
+    restart: unless-stopped
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
     ports:
       - "2181:2181"
 
+  # Kafka消息队列服务
   kafka:
     image: confluentinc/cp-kafka:7.4.0
+    container_name: tomatomall_kafka
+    restart: unless-stopped
     depends_on:
-      - zookeeper
+      zookeeper:
+        condition: service_started
     ports:
       - "9092:9092"
     environment:
@@ -32,15 +78,15 @@ services:
       KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
       # 减少直接内存到128MB
       KAFKA_OPTS: "-XX:MaxDirectMemorySize=128m -XX:+UseCompressedOops -XX:+UseCompressedClassPointers"
-      
+
       # 轻量级GC配置，减少内存压力
       KAFKA_JVM_PERFORMANCE_OPTS: "-XX:+UseSerialGC -XX:MaxGCPauseMillis=100"
-      
+
       # 减少Kafka内部缓存
       KAFKA_MESSAGE_MAX_BYTES: 1048576  # 1MB
       KAFKA_REPLICA_FETCH_MAX_BYTES: 1048576
       KAFKA_MAX_PARTITION_FETCH_BYTES: 1048576
-      
+
     # 降低内存限制到512MB
     deploy:
       resources:
@@ -48,3 +94,7 @@ services:
           memory: 512M
         reservations:
           memory: 256M
+
+volumes:
+  mysql_data:
+  redis_data:

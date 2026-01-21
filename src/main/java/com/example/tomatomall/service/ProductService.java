@@ -67,6 +67,14 @@ public interface ProductService
     RecommendSearchResultVO getNearbyRecommendations(Integer page, Integer pageSize);
 
     /**
+     * 获取热门推荐商品（基于销量、点击量、评分等综合热度排序）
+     * @param page 页码（从0开始）
+     * @param pageSize 每页数量
+     * @return 热门推荐商品结果
+     */
+    RecommendSearchResultVO getHotRecommendations(Integer page, Integer pageSize);
+
+    /**
      * 根据商家ID获取该商家的所有商品（用于优惠券发放）
      */
     List<ProductVO> getProductsByMerchantId(Integer merchantId);

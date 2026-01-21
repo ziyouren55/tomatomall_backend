@@ -31,6 +31,10 @@ public class MyWebMvcConfig implements WebMvcConfigurer {
                         "/api/accounts",                  // 注册接口（POST）
                         "/api/forums",                    // 论坛列表接口（GET）
                         "/api/forums/active",             // 活跃论坛接口（GET）
+                        "/api/forums/active/page",        // 分页活跃论坛接口（GET）
+                        "/api/forums/page",               // 分页全部论坛接口（GET）
+                        "/api/forums/search",             // 搜索论坛接口（GET）
+                        "/api/forums/book/*/exists",      // 检查书籍论坛存在接口（GET）
                         "/api/advertisements",            // 广告列表接口（GET）
                         "/api/images"                     // 图片上传接口（POST）- 允许未登录用户上传，用于注册时上传头像等场景
                 )

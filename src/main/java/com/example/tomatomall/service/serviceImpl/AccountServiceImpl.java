@@ -13,6 +13,9 @@ import com.example.tomatomall.util.TokenUtil;
 import com.example.tomatomall.vo.accounts.AccountVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.user.SimpUser;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +39,13 @@ public class AccountServiceImpl implements AccountService {
 
     @Autowired
     MemberPointsRepository memberPointsRepository;
+
+    @Autowired
+    private SimpMessagingTemplate simpMessagingTemplate;
+
+    @Autowired
+    private SimpUserRegistry simpUserRegistry;
+
     @Autowired
     private com.example.tomatomall.repository.SchoolVerificationRepository schoolVerificationRepository;
     @Autowired
@@ -90,19 +100,48 @@ public class AccountServiceImpl implements AccountService {
         Optional<Account> account = accountRepository.findByUsername(accountVO.getUsername());
         if (account.isPresent()) {
             // 使用 passwordEncoder 比较原始密码和数据库中加密后的密码
-           if(passwordEncoder.matches(accountVO.getPassword(), account.get().getPassword()))
-               return tokenUtil.getToken(account.get());
-           else
-               throw  TomatoMallException.passwordError();
+           if(passwordEncoder.matches(accountVO.getPassword(), account.get().getPassword())) {
+               // 检查是否有其他活跃会话（单点登录检测）
+               boolean hasActiveSession = tokenUtil.hasActiveToken(account.get().getId());
+
+               // 单点登录：使该用户之前的所有token失效
+               tokenUtil.invalidateUserTokens(account.get().getId());
+
+               // 生成新的token（在清理旧token之后，确保新token不会被清理）
+               String newToken = tokenUtil.generateToken(account.get());
+
+               // 如果有其他活跃会话，延迟发送单点登录通知
+               // 给当前用户的WebSocket连接建立一点时间，避免自己收到通知
+               if (hasActiveSession) {
+                   // 延迟500ms发送通知，让当前用户的连接建立完成
+                   final Integer userId = account.get().getId();
+                   new Thread(() -> {
+                       try {
+                           Thread.sleep(500);
+                           sendSingleLoginNotification(userId);
+                       } catch (InterruptedException e) {
+                           Thread.currentThread().interrupt();
+                           System.err.println("Interrupted while sending single login notification for user: " + userId);
+                       }
+                   }).start();
+               }
+
+               return newToken;
+           } else {
+               throw TomatoMallException.passwordError();
+           }
         }
-        else
+        else {
             throw TomatoMallException.usernameNotFind();
+        }
     }
 
     @Override
     public AccountVO getUser(String username)
     {
+        System.out.println(username);
         Optional<Account> account = accountRepository.findByUsername(username);
+        System.out.println(account);
         if(account.isPresent())
             return account.get().toVO();
         else
@@ -182,5 +221,64 @@ public class AccountServiceImpl implements AccountService {
         accountRepository.save(account);
 
         return account.toVO();
+    }
+
+    /**
+     * 发送单点登录通知给旧客户端
+     * 使用纯定向发送机制，不再使用广播，确保通知只发送给目标用户
+     */
+    private void sendSingleLoginNotification(Integer userId) {
+        try {
+            // 创建通知消息
+            java.util.Map<String, Object> notification = new java.util.HashMap<>();
+            notification.put("type", "FORCE_LOGOUT");
+            notification.put("message", "您的账号在其他设备上登录，您已被迫下线");
+            notification.put("timestamp", System.currentTimeMillis());
+            notification.put("reason", "single_login");
+
+            // 检查用户是否有活跃的WebSocket会话
+            SimpUser simpUser = simpUserRegistry.getUser(userId.toString());
+            if (simpUser != null && !simpUser.getSessions().isEmpty()) {
+                System.out.println("Found " + simpUser.getSessions().size() + " active WebSocket sessions for user: " + userId);
+
+                try {
+                    // 使用定向发送到用户的专用单点登录队列
+                    simpMessagingTemplate.convertAndSendToUser(
+                        userId.toString(),
+                        "/queue/single-login",  // 专用队列，只用于单点登录通知
+                        notification
+                    );
+                    System.out.println("Sent single login notification to user: " + userId + " at " + new java.util.Date());
+                } catch (Exception sendError) {
+                    System.err.println("Direct send failed for user " + userId + ": " + sendError.getMessage());
+
+                    // 重试机制：延迟1秒后重试一次
+                    final Integer retryUserId = userId;
+                    final java.util.Map<String, Object> retryNotification = notification;
+                    new Thread(() -> {
+                        try {
+                            Thread.sleep(1000); // 等待1秒
+                            simpMessagingTemplate.convertAndSendToUser(
+                                retryUserId.toString(),
+                                "/queue/single-login",
+                                retryNotification
+                            );
+                            System.out.println("Retry succeeded: sent single login notification to user: " + retryUserId);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            System.err.println("Retry interrupted for user: " + retryUserId);
+                        } catch (Exception retryError) {
+                            System.err.println("Retry failed for user " + retryUserId + ": " + retryError.getMessage());
+                        }
+                    }).start();
+                }
+            } else {
+                System.out.println("No active WebSocket sessions found for user: " + userId + ", skipping notification");
+            }
+
+        } catch (Exception e) {
+            System.err.println("Failed to send single login notification to user " + userId + ": " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 }
