@@ -1,18 +1,16 @@
 package com.example.tomatomall.service.serviceImpl;
 
-
 import com.example.tomatomall.service.ImageService;
-import com.example.tomatomall.util.OssUtil;
+import com.example.tomatomall.service.StorageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
-public class ImageServiceImpl implements ImageService
-{
+public class ImageServiceImpl implements ImageService {
 
     @Autowired
-    private OssUtil ossUtil;
+    private StorageService storageService;
 
     @Override
     public String upload(MultipartFile file) {
@@ -21,10 +19,10 @@ public class ImageServiceImpl implements ImageService
         }
 
         String originalFilename = file.getOriginalFilename();
-        String fileName = System.currentTimeMillis() + "_" + originalFilename; // 文件名可以加入时间戳防止重复
+        String fileName = System.currentTimeMillis() + "_" + originalFilename;
 
         try {
-            return ossUtil.upload(fileName, file.getInputStream());
+            return storageService.upload(fileName, file.getInputStream());
         } catch (Exception e) {
             e.printStackTrace();
             throw new RuntimeException("文件上传失败！");
